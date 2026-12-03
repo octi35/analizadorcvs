@@ -42,11 +42,9 @@ Abrí [http://localhost:3000](http://localhost:3000).
 
 ## Deploy en Vercel
 
-```bash
-vercel
-```
+El proyecto está conectado al repo de GitHub: cada push a `main` se deploya automáticamente a producción y cada push a otra rama genera un deploy de preview.
 
-Configurá `GROQ_API_KEY` en Project → Settings → Environment Variables y redeployá.
+Para un proyecto nuevo, importá el repo en Vercel (o corré `vercel` y después `vercel git connect`) y configurá `GROQ_API_KEY` en Project → Settings → Environment Variables.
 
 ## Estructura
 
