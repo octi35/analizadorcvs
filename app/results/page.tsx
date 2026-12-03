@@ -1,74 +1,73 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { FileX } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { FileSearch } from "lucide-react";
 import AnalysisResult from "@/components/AnalysisResult";
-import type { AnalysisResult as Analysis } from "@/lib/llm";
+import { EmptyState, btnPrimary } from "@/components/ui";
+import { getAnalysis } from "@/lib/storage";
+import type { StoredAnalysis } from "@/lib/types";
 
-interface StoredAnalysis {
-  analysis: Analysis;
-  fileName: string;
-  analyzedAt: string;
+function Loading() {
+  return (
+    <main className="min-h-screen flex items-center justify-center">
+      <div className="font-mono text-sm text-text/40">Cargando análisis...</div>
+    </main>
+  );
 }
 
-export default function ResultsPage() {
+function ResultsInner() {
+  const params = useSearchParams();
+  const id = params.get("id");
   const [data, setData] = useState<StoredAnalysis | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("cvision:last-analysis");
-      if (raw) {
-        const parsed = JSON.parse(raw) as StoredAnalysis;
-        if (
-          parsed?.analysis?.perfil_resumen !== undefined &&
-          parsed?.analysis?.ats !== undefined
-        ) {
-          setData(parsed);
-        } else {
-          localStorage.removeItem("cvision:last-analysis");
-        }
-      }
-    } catch {
-      localStorage.removeItem("cvision:last-analysis");
-    }
+    setData(getAnalysis(id));
     setReady(true);
-  }, []);
+  }, [id]);
 
-  if (!ready) {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <div className="font-mono text-sm text-text/40">Cargando análisis...</div>
-      </main>
-    );
-  }
+  useEffect(() => {
+    if (data) {
+      const name = data.analysis.candidato.nombre || data.fileName;
+      document.title = `${name} — CVision`;
+    }
+  }, [data]);
+
+  if (!ready) return <Loading />;
 
   if (!data) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-6">
-        <div className="bg-card border border-border rounded-2xl p-10 max-w-md text-center">
-          <div className="w-12 h-12 mx-auto mb-4 rounded-lg bg-accent-red/10 border border-accent-red/30 flex items-center justify-center">
-            <FileX className="w-5 h-5 text-accent-red" />
-          </div>
-          <h2 className="font-display text-2xl mb-2">Sin análisis disponible</h2>
-          <p className="text-sm text-text/60 mb-6">
-            No encontramos un análisis reciente. Subí un CV para empezar.
-          </p>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent-blue text-white font-medium hover:bg-blue-500 transition-colors"
-          >
-            Ir al inicio
+      <EmptyState
+        icon={FileSearch}
+        title="No encontramos ese análisis"
+        text="Puede que se haya borrado del historial de este navegador. Subí el CV de nuevo para analizarlo."
+        action={
+          <Link href="/" className={btnPrimary}>
+            Analizar un CV
           </Link>
-        </div>
-      </main>
+        }
+      />
     );
   }
 
   return (
     <main className="min-h-screen">
-      <AnalysisResult analysis={data.analysis} fileName={data.fileName} />
+      <AnalysisResult
+        analysis={data.analysis}
+        fileName={data.fileName}
+        mode={data.mode}
+        id={data.id}
+      />
     </main>
+  );
+}
+
+export default function ResultsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <ResultsInner />
+    </Suspense>
   );
 }

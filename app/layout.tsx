@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import Providers from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CVision — Análisis inteligente de CVs",
+  title: "CVision — Análisis inteligente de CVs IT",
   description:
-    "Analizá CVs en PDF con IA y obtené feedback accionable en segundos.",
+    "Analizá tu CV IT con IA: filtro ATS, match con el puesto, mejoras concretas y reescrituras listas para copiar. Modo reclutador para rankear candidatos.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#080c14",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -26,7 +33,9 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

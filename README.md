@@ -1,73 +1,72 @@
 # CVision
 
-Análisis inteligente de CVs en PDF usando la API de Claude. Subí un currículum, opcionalmente especificás el puesto al que aplica, y obtenés un reporte estructurado con score, veredicto, puntos fuertes, débiles, mejoras concretas y keywords detectadas.
+Análisis inteligente de CVs IT con IA. Dos modos:
 
-![screenshot placeholder](./public/screenshot.png)
+- **Candidato**: subí tu CV (o pegá el texto), elegí el puesto al que apuntás y, opcionalmente, pegá el aviso. Obtenés match con el puesto, checklist de requisitos, filtro ATS con keywords presentes/faltantes, calidad del CV por dimensión, mejoras priorizadas (con checklist de progreso), reescrituras de tus viñetas listas para copiar y un plan de crecimiento.
+- **Reclutador**: subí 1 CV para evaluarlo o 2-15 para rankearlos contra la búsqueda. Progreso en vivo por CV, tabla comparativa ordenable, red flags, preguntas de entrevista y exportación a CSV.
+
+Los análisis se guardan en un historial local del navegador y se pueden exportar a PDF.
+
+## Cómo se logran resultados confiables
+
+- **Señales objetivas sin IA** (`lib/signals.ts`): contacto, secciones estándar, largo, logros cuantificados y legibilidad del texto. Se combinan con el juicio del modelo para el score ATS y se le pasan como contexto para que no las contradiga.
+- **Prompt con rúbrica** y fecha actual (para calcular bien los años de experiencia), con reglas anti-alucinación y un checklist de autoverificación.
+- **Validaciones posteriores** (`lib/llm.ts`): las keywords se verifican contra el texto real, las reescrituras deben citar el CV, los porcentajes inventados se reemplazan por `[X%]`, se descartan consejos que contradicen las señales y el % de match se ancla al % de requisitos cumplidos.
+- **Resiliencia**: rotación automática entre modelos de Groq cuando uno se queda sin cupo (rate limit) o deja de existir, reintentos ante JSON inválido y reintento cuando el modelo extrae muy pocos requisitos.
 
 ## Tech stack
 
 - Next.js 14 (App Router) + TypeScript
-- Tailwind CSS v3
-- Anthropic SDK (`claude-sonnet-4-20250514`)
-- pdf-parse para extracción de texto
-- Framer Motion + lucide-react
+- Tailwind CSS v3 + Framer Motion + lucide-react
+- Groq (`openai/gpt-oss-120b` por defecto, con respaldo en otros modelos)
+- pdf-parse y mammoth para extraer texto de PDF y DOCX
 
 ## Instalación
 
-1. **Cloná el repo e instalá dependencias**
-   ```bash
-   git clone <repo-url> cvision
-   cd cvision
-   npm install
-   ```
+```bash
+npm install
+cp .env.example .env.local   # completá GROQ_API_KEY
+npm run dev
+```
 
-2. **Configurá tu API key**
-   Copiá `.env.example` a `.env.local` y completá:
-   ```
-   ANTHROPIC_API_KEY=sk-ant-...
-   ```
+Abrí [http://localhost:3000](http://localhost:3000).
 
-3. **Levantá el dev server**
-   ```bash
-   npm run dev
-   ```
+### Variables de entorno
 
-4. **Abrí** [http://localhost:3000](http://localhost:3000) y subí un CV.
+| Variable | Requerida | Descripción |
+| --- | --- | --- |
+| `GROQ_API_KEY` | Sí | Key gratuita en [console.groq.com/keys](https://console.groq.com/keys) |
+| `GROQ_MODEL` | No | Modelo principal (default `openai/gpt-oss-120b`). Si no está disponible se usa un respaldo. |
 
-## Cómo conseguir la API key de Claude
-
-1. Entrá a [console.anthropic.com](https://console.anthropic.com/).
-2. Creá una cuenta o iniciá sesión.
-3. En **API Keys**, generá una nueva clave (empieza con `sk-ant-`).
-4. Pegala en `.env.local` como `ANTHROPIC_API_KEY`.
+> En el plan gratuito de Groq cada modelo tiene un límite de tokens por minuto. La app reparte la carga entre modelos y, en el ranking, reintenta automáticamente los CVs que quedan esperando cupo.
 
 ## Deploy en Vercel
 
 ```bash
-npm i -g vercel
 vercel
 ```
 
-Configurá la variable `ANTHROPIC_API_KEY` en el dashboard de Vercel (Project → Settings → Environment Variables) y redeployá.
+Configurá `GROQ_API_KEY` en Project → Settings → Environment Variables y redeployá.
 
 ## Estructura
 
 ```
-cvision/
-├── app/
-│   ├── page.tsx                # Upload + estado de loading
-│   ├── results/page.tsx        # Pantalla de resultados (lee de localStorage)
-│   └── api/analyze/route.ts    # POST: PDF → texto → Claude → JSON
-├── components/
-│   ├── UploadZone.tsx          # Drag & drop + validación 5MB
-+│   ├── AnalysisResult.tsx      # Layout completo de resultados
-│   ├── ScoreCard.tsx           # Score animado con arco SVG
-│   └── FeedbackSection.tsx     # Strengths, weaknesses, improvements, keywords
-└── lib/claude.ts               # Cliente Anthropic + validación de schema
+app/
+├── page.tsx              # Formulario (candidato / reclutador), progreso y orquestación del ranking
+├── results/page.tsx      # Resultado individual (lee del historial local por ?id=)
+├── ranking/page.tsx      # Ranking comparativo, CSV y detalle por candidato
+└── api/analyze/route.ts  # POST: archivo o texto → extracción → LLM → JSON validado
+components/               # Secciones del análisis, zonas de carga, vistas de progreso
+lib/
+├── llm.ts                # Prompt, llamada a Groq con rotación de modelos y validación
+├── signals.ts            # Señales ATS determinísticas
+├── extract.ts            # PDF / DOCX / TXT / texto pegado → texto normalizado
+├── score.ts              # Scores, tonos y helpers compartidos
+├── storage.ts            # Historial y ranking en localStorage
+└── types.ts              # Tipos compartidos
 ```
 
 ## Notas
 
-- Tamaño máximo de PDF: 5MB (validado en frontend y backend).
-- PDFs escaneados sin OCR no funcionan: necesitan tener texto extraíble.
-- El último análisis se guarda en `localStorage` para sobrevivir refreshes.
+- Máximo 5MB por archivo. Los PDF escaneados (imagen) no tienen texto: usá la opción "Pegar texto".
+- El CV se envía a la IA solo para generar el análisis; no se almacena en ningún servidor.

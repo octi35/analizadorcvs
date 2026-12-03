@@ -2,171 +2,149 @@
 
 import { useCallback, useRef, useState } from "react";
 import { FileText, Upload, X, Layers } from "lucide-react";
+import { ACCEPT, validateCvFile, formatSize } from "./UploadZone";
 
 interface MultiUploadZoneProps {
   files: File[];
   onChange: (files: File[]) => void;
   maxFiles?: number;
-  disabled?: boolean;
 }
 
-const MAX_BYTES = 5 * 1024 * 1024;
-
-function validate(f: File): string | null {
-  const name = f.name.toLowerCase();
-  const isPdf = f.type === "application/pdf" || name.endsWith(".pdf");
-  const isTxt = f.type === "text/plain" || name.endsWith(".txt");
-  const isDocx =
-    f.type ===
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    name.endsWith(".docx");
-  if (name.endsWith(".doc") && !isDocx)
-    return "Formato .doc no soportado (guardalo como .docx)";
-  if (!isPdf && !isTxt && !isDocx) return "Formato no soportado";
-  if (f.size > MAX_BYTES) return "Supera 5MB";
-  return null;
-}
-
-export default function MultiUploadZone({
-  files,
-  onChange,
-  maxFiles = 15,
-  disabled,
-}: MultiUploadZoneProps) {
+export default function MultiUploadZone({ files, onChange, maxFiles = 15 }: MultiUploadZoneProps) {
   const [dragActive, setDragActive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = useCallback(
     (list: FileList | null) => {
       if (!list || list.length === 0) return;
       const errs: string[] = [];
-      const valid: File[] = [];
-      Array.from(list).forEach((f) => {
-        const err = validate(f);
-        if (err) errs.push(`${f.name}: ${err}`);
-        else valid.push(f);
-      });
-
-      // Evitar duplicados por nombre+tamaño
       const key = (f: File) => `${f.name}__${f.size}`;
       const existing = new Set(files.map(key));
       const merged = [...files];
-      valid.forEach((f) => {
-        if (!existing.has(key(f))) {
+      Array.from(list).forEach((f) => {
+        const err = validateCvFile(f);
+        if (err) errs.push(`${f.name}: ${err}`);
+        else if (!existing.has(key(f))) {
           existing.add(key(f));
           merged.push(f);
         }
       });
-
       if (merged.length > maxFiles) {
-        errs.push(`Máximo ${maxFiles} CVs`);
+        errs.push(`Máximo ${maxFiles} CVs por comparación: se ignoraron ${merged.length - maxFiles}.`);
         merged.length = maxFiles;
       }
-      setError(errs.length ? errs[0] : null);
+      setErrors(errs);
       onChange(merged);
     },
     [files, maxFiles, onChange]
   );
 
-  const remove = (i: number) =>
-    onChange(files.filter((_, idx) => idx !== i));
+  const open = () => inputRef.current?.click();
 
   return (
     <div className="w-full">
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        className="hidden"
+        onChange={(e) => {
+          addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
       <div
-        className={`dashed-box ${dragActive ? "active" : ""} ${
-          disabled ? "opacity-60 pointer-events-none" : ""
-        } rounded-2xl px-4 py-8 sm:px-8 sm:py-10 cursor-pointer flex flex-col items-center justify-center text-center transition-all`}
-        onClick={() => inputRef.current?.click()}
+        role="button"
+        tabIndex={0}
+        aria-label="Subir CVs: arrastrá varios archivos o presioná Enter para elegirlos"
+        className={`dashed-box ${dragActive ? "active" : ""} rounded-2xl px-4 ${
+          files.length ? "py-5" : "py-9 sm:py-11"
+        } cursor-pointer flex flex-col items-center justify-center text-center`}
+        onClick={open}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
-          e.stopPropagation();
           setDragActive(false);
-          if (!disabled) addFiles(e.dataTransfer.files);
+          addFiles(e.dataTransfer.files);
         }}
         onDragOver={(e) => {
           e.preventDefault();
-          e.stopPropagation();
-          if (!disabled) setDragActive(true);
+          setDragActive(true);
         }}
-        onDragLeave={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setDragActive(false);
-        }}
+        onDragLeave={() => setDragActive(false)}
       >
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept="application/pdf,.pdf,text/plain,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
-          className="hidden"
-          onChange={(e) => {
-            addFiles(e.target.files);
-            if (inputRef.current) inputRef.current.value = "";
-          }}
-        />
-        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-accent-blue/10 border border-accent-blue/30 flex items-center justify-center mb-3">
-          <Layers className="w-5 h-5 sm:w-6 sm:h-6 text-accent-blue" />
-        </div>
-        <div className="font-display text-lg sm:text-xl text-text mb-1">
-          Arrastrá varios CVs
-        </div>
-        <div className="text-xs sm:text-sm text-text/50">
-          PDF, DOCX o TXT — hasta {maxFiles} archivos · clic para seleccionar
-        </div>
+        {files.length === 0 ? (
+          <>
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-accent-blue/10 border border-accent-blue/30 flex items-center justify-center mb-3">
+              <Layers className="w-5 h-5 sm:w-6 sm:h-6 text-accent-blue" aria-hidden />
+            </div>
+            <div className="font-display text-lg sm:text-xl text-text mb-1">
+              {dragActive ? "Soltalos acá" : "Arrastrá los CVs de tus candidatos"}
+            </div>
+            <div className="text-xs sm:text-sm text-text/50">
+              Hasta {maxFiles} archivos · PDF, DOCX o TXT · 1 CV = análisis, 2+ = ranking
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center gap-2 text-sm text-text/70">
+            <Upload className="w-4 h-4 text-accent-blue" aria-hidden />
+            {dragActive ? "Soltalos acá" : "Agregar más CVs"}
+            <span className="text-text/40 font-mono text-xs">
+              ({files.length}/{maxFiles})
+            </span>
+          </div>
+        )}
       </div>
 
-      {error && (
-        <div className="mt-3 text-sm text-accent-red font-mono">{error}</div>
+      {errors.length > 0 && (
+        <ul role="alert" className="mt-3 space-y-1 text-sm text-accent-red">
+          {errors.slice(0, 3).map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
       )}
 
       {files.length > 0 && (
-        <div className="mt-3 space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-mono text-text/50">
-              {files.length} CV{files.length !== 1 ? "s" : ""} listo
-              {files.length !== 1 ? "s" : ""} para comparar
+        <div className="mt-3">
+          <div className="flex items-center justify-between px-1 mb-2">
+            <span className="text-xs text-text/55">
+              {files.length} CV{files.length !== 1 ? "s" : ""} {files.length > 1 ? "para rankear" : "para analizar"}
             </span>
             <button
               type="button"
-              onClick={() => onChange([])}
-              className="text-[11px] font-mono text-text/40 hover:text-accent-red transition-colors"
+              onClick={() => {
+                onChange([]);
+                setErrors([]);
+              }}
+              className="text-xs text-text/45 hover:text-accent-red transition-colors"
             >
-              Limpiar todo
+              Quitar todos
             </button>
           </div>
-          {files.map((f, i) => (
-            <div
-              key={`${f.name}-${i}`}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg bg-bg border border-border"
-            >
-              <FileText className="w-4 h-4 text-accent-blue flex-shrink-0" />
-              <div className="min-w-0 flex-1">
-                <div className="font-mono text-xs truncate">{f.name}</div>
-              </div>
-              <span className="text-[10px] font-mono text-text/40 flex-shrink-0">
-                {(f.size / 1024).toFixed(0)} KB
-              </span>
-              <button
-                type="button"
-                onClick={() => remove(i)}
-                className="p-1 rounded hover:bg-border/50 transition-colors flex-shrink-0"
-                aria-label="Quitar"
-              >
-                <X className="w-3.5 h-3.5 text-text/60" />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed border-border text-xs font-mono text-text/50 hover:border-accent-blue/40 hover:text-text/80 transition-colors"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Agregar más
-          </button>
+          <ul className="space-y-1.5 max-h-60 overflow-y-auto scrollbar-thin pr-1">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${f.size}`} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-bg border border-border">
+                <FileText className="w-4 h-4 text-accent-blue flex-shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 text-[13px] truncate">{f.name}</span>
+                <span className="text-[10px] font-mono text-text/40 flex-shrink-0">{formatSize(f.size)}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange(files.filter((_, idx) => idx !== i))}
+                  className="p-1 rounded text-text/50 hover:text-accent-red hover:bg-border/50 transition-colors flex-shrink-0"
+                  aria-label={`Quitar ${f.name}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

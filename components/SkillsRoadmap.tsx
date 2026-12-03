@@ -1,78 +1,58 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Rocket, Wrench, Sparkles } from "lucide-react";
-import type { HabilidadSumar, Prioridad } from "@/lib/llm";
+import { Rocket, Code2, Users } from "lucide-react";
+import type { HabilidadSumar, Prioridad } from "@/lib/types";
+import { Section } from "./ui";
 
-interface SkillsRoadmapProps {
-  items: HabilidadSumar[];
-}
+const COLS: { prio: Prioridad; title: string; hint: string; dot: string }[] = [
+  { prio: "Alta", title: "Ahora", hint: "Lo que más te acerca al próximo paso", dot: "bg-accent-red" },
+  { prio: "Media", title: "Próximos meses", hint: "Te diferencia del resto", dot: "bg-accent-yellow" },
+  { prio: "Baja", title: "Más adelante", hint: "Suma, pero no es urgente", dot: "bg-accent-blue" },
+];
 
-const PRIO_STYLES: Record<Prioridad, { label: string; cls: string }> = {
-  Alta: {
-    label: "ALTA",
-    cls: "bg-accent-red/10 text-accent-red border-accent-red/40",
-  },
-  Media: {
-    label: "MEDIA",
-    cls: "bg-accent-yellow/10 text-accent-yellow border-accent-yellow/40",
-  },
-  Baja: {
-    label: "BAJA",
-    cls: "bg-accent-green/10 text-accent-green border-accent-green/40",
-  },
-};
+export default function SkillsRoadmap({ items }: { items: HabilidadSumar[] }) {
+  if (!items.length) return null;
+  const cols = COLS.map((c) => ({ ...c, items: items.filter((h) => h.prioridad === c.prio) })).filter(
+    (c) => c.items.length > 0
+  );
 
-export default function SkillsRoadmap({ items }: SkillsRoadmapProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.15 }}
-      className="bg-card border border-border rounded-2xl p-6 sm:p-7"
+    <Section
+      id="plan"
+      icon={Rocket}
+      title="Plan de crecimiento"
+      subtitle="Habilidades para sumar, con un recurso concreto para cada una"
     >
-      <div className="flex items-center gap-2 mb-5">
-        <div className="w-7 h-7 rounded-md bg-accent-blue/10 border border-accent-blue/30 flex items-center justify-center">
-          <Rocket className="w-4 h-4 text-accent-blue" />
-        </div>
-        <h3 className="font-display text-lg text-text">Plan de crecimiento</h3>
+      <div className={`grid gap-5 ${cols.length >= 3 ? "lg:grid-cols-3" : cols.length === 2 ? "md:grid-cols-2" : ""}`}>
+        {cols.map((c) => (
+          <div key={c.prio}>
+            <div className="flex items-center gap-2 mb-1">
+              <span className={`w-2 h-2 rounded-full ${c.dot}`} aria-hidden />
+              <h3 className="font-display text-[15px] text-text">{c.title}</h3>
+            </div>
+            <p className="text-[11px] text-text/40 mb-3">{c.hint}</p>
+            <ul className="space-y-2.5">
+              {c.items.map((h, i) => {
+                const Icon = h.tipo === "Technical" ? Code2 : Users;
+                return (
+                  <li key={i} className="rounded-xl border border-border bg-bg/40 p-3.5 hover:border-accent-blue/40 transition-colors">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <Icon className="w-3.5 h-3.5 text-accent-blue flex-shrink-0" aria-hidden />
+                      <span className="text-sm font-medium text-text">{h.habilidad}</span>
+                      <span className="ml-auto font-mono text-[10px] text-text/40">
+                        {h.tipo === "Technical" ? "técnica" : "blanda"}
+                      </span>
+                    </div>
+                    {h.recurso_sugerido && (
+                      <p className="text-[13px] text-text/60 leading-relaxed">{h.recurso_sugerido}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {items.map((h, i) => {
-          const prio = PRIO_STYLES[h.prioridad];
-          const Icon = h.tipo === "Technical" ? Wrench : Sparkles;
-          return (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04, duration: 0.3 }}
-              className="border border-border rounded-xl p-4 bg-bg/40 hover:border-accent-blue/40 transition-colors"
-            >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Icon className="w-3.5 h-3.5 text-accent-blue flex-shrink-0" />
-                  <div className="font-display text-[15px] text-text truncate">
-                    {h.habilidad}
-                  </div>
-                </div>
-                <span
-                  className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${prio.cls} flex-shrink-0`}
-                >
-                  {prio.label}
-                </span>
-              </div>
-              <div className="text-[11px] font-mono text-text/40 uppercase tracking-wider mb-1.5">
-                {h.tipo === "Technical" ? "Técnica" : "Blanda"}
-              </div>
-              <p className="text-sm text-text/75 leading-relaxed">
-                {h.recurso_sugerido}
-              </p>
-            </motion.div>
-          );
-        })}
-      </div>
-    </motion.div>
+    </Section>
   );
 }

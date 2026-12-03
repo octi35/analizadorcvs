@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { analyzeCv } from "@/lib/llm";
-import { extractCvText, ExtractError, MAX_BYTES } from "@/lib/extract";
+import { analyzeCv, LlmError } from "@/lib/llm";
+import {
+  extractCvText,
+  validatePastedText,
+  ExtractError,
+  MAX_BYTES,
+  type ExtractedCv,
+} from "@/lib/extract";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,26 +16,33 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const file = formData.get("file");
+    const pasted = (formData.get("text") as string | null) ?? "";
     const jobPosition = (formData.get("jobPosition") as string | null) ?? "";
     const jobDescription =
       (formData.get("jobDescription") as string | null) ?? "";
 
-    if (!file || !(file instanceof File)) {
-      return NextResponse.json(
-        { error: "No se recibió ningún archivo" },
-        { status: 400 }
-      );
-    }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json(
-        { error: "El archivo supera el tamaño máximo de 5MB" },
-        { status: 400 }
-      );
-    }
+    let extracted: ExtractedCv;
+    let fileName: string;
 
-    let cvText: string;
     try {
-      cvText = await extractCvText(file);
+      if (file instanceof File) {
+        if (file.size > MAX_BYTES) {
+          return NextResponse.json(
+            { error: "El archivo supera el tamaño máximo de 5MB" },
+            { status: 400 }
+          );
+        }
+        extracted = await extractCvText(file);
+        fileName = file.name;
+      } else if (pasted.trim()) {
+        extracted = validatePastedText(pasted);
+        fileName = "CV pegado como texto";
+      } else {
+        return NextResponse.json(
+          { error: "Subí un archivo o pegá el texto de tu CV" },
+          { status: 400 }
+        );
+      }
     } catch (err) {
       if (err instanceof ExtractError) {
         return NextResponse.json({ error: err.message }, { status: 400 });
@@ -37,29 +50,22 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
-    const analysis = await analyzeCv(cvText, jobPosition, jobDescription);
+    const analysis = await analyzeCv(
+      extracted.text,
+      jobPosition,
+      jobDescription,
+      extracted.pages
+    );
 
-    return NextResponse.json({
-      analysis,
-      fileName: file.name,
-    });
+    return NextResponse.json({ analysis, fileName });
   } catch (err) {
-    const raw =
-      err instanceof Error ? err.message : "Error desconocido al analizar el CV";
-
-    let message = raw;
-    let status = 500;
-
-    if (raw.includes("Groq API 401") || raw.includes("invalid_api_key")) {
-      message = "La GROQ_API_KEY es inválida. Revisá .env.local.";
-      status = 401;
-    } else if (raw.includes("Groq API 429") || raw.includes("rate_limit")) {
-      message = "Groq devolvió rate limit. Esperá unos segundos y reintentá.";
-      status = 429;
-    } else if (raw.includes("JSON") || raw.includes("respuesta del modelo")) {
-      status = 502;
+    if (err instanceof LlmError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
     }
-
-    return NextResponse.json({ error: message }, { status });
+    console.error("[analyze]", err);
+    return NextResponse.json(
+      { error: "Ocurrió un error inesperado al analizar el CV. Reintentá." },
+      { status: 500 }
+    );
   }
 }
